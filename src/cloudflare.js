@@ -3,6 +3,7 @@
 // 카카오 키는 Cloudflare 비밀값 KAKAO_REST_API_KEY (GitHub Actions 가 GitHub 시크릿에서 넣어 준다).
 import { baseConfig } from './configCore.js';
 import { createServices, createSharedCaches } from './services.js';
+import { createGoodPriceIndex } from './goodprice.js';
 import { createApi } from './api.js';
 import estimates from '../data/price-estimates.json';
 import goodpriceEntries from '../data/goodprice.json';
@@ -14,6 +15,9 @@ const DETAIL_BATCH = 4;
 // 메뉴·식당 목록 저장본(단순 데이터)만 요청 사이에 같이 쓴다.
 // 진행 중인 작업(대기열, fetch)은 Cloudflare 에서 요청끼리 공유하면 안 되므로 서비스는 요청마다 새로 만든다.
 let shared = null;
+// 착한가격업소 색인은 데이터만 담으므로 앱이 시작될 때 한 번 만들어 계속 쓴다
+// (요청 처리 시간이 아니라 시작 시간에 계산되게)
+const goodpriceIndex = createGoodPriceIndex(goodpriceEntries);
 function getApi(env) {
   const config = {
     ...baseConfig(env),
@@ -21,7 +25,7 @@ function getApi(env) {
     menuConcurrency: DETAIL_BATCH,
   };
   if (!shared || shared.key !== config.kakaoRestKey) shared = { key: config.kakaoRestKey, caches: createSharedCaches(config) };
-  const services = createServices(config, { estimates, goodpriceEntries, caches: shared.caches });
+  const services = createServices(config, { estimates, goodpriceIndex, caches: shared.caches });
   return createApi({ config, getServices: () => services, keySource: 'secret', detailBatch: DETAIL_BATCH });
 }
 

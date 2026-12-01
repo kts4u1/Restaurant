@@ -52,6 +52,49 @@ jobs:
           done
           exit $missing
 
+      # 착한가격업소(행정안전부 전국 자료, 분기별 갱신)를 받아 주소를 좌표로 바꾼 뒤 앱에 함께 넣는다.
+      # 저장소에는 쓰지 않고, 지난번 결과는 Actions 캐시에 두어 좌표를 다시 쓴다.
+      # 받지 못하면 지난번 결과(없으면 빈 데이터)로 그대로 배포한다.
+      - name: 지난번 착한가격업소 데이터 불러오기
+        uses: actions/cache/restore@v6
+        with:
+          path: .goodprice-cache
+          key: goodprice-${{ github.run_id }}
+          restore-keys: goodprice-
+
+      - name: 착한가격업소 데이터 받기 + 주소를 좌표로
+        id: goodprice
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
+        run: |
+          if [ -f .goodprice-cache/goodprice.json ]; then cp .goodprice-cache/goodprice.json data/goodprice.json; fi
+          node scripts/fetch-goodprice.js .goodprice-raw
+          date=$(node -p "require('./.goodprice-raw/meta.json').date || ''")
+          node scripts/import-goodprice.js --reset --geocode ${date:+--date $date} .goodprice-raw/goodprice.csv
+          node -e "
+            const fs = require('fs');
+            const d = JSON.parse(fs.readFileSync('data/goodprice.json', 'utf8'));
+            const geo = d.filter((e) => e.lat != null).length;
+            const kb = Math.round(fs.statSync('data/goodprice.json').size / 1024);
+            console.log('착한가격업소 음식점 ' + d.length + '곳, 좌표 ' + geo + '곳, ' + kb + 'KB');
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### 착한가격업소\n음식점 ' + d.length + '곳 (좌표 ' + geo + '곳), 기준일 ' + (d[0] && d[0].date || '모름') + ', ' + kb + 'KB\n');
+            if (d.length < 1000) { console.error('업소 수가 너무 적습니다. 파일 형식이 바뀌었는지 확인해 주세요.'); process.exit(1); }
+          "
+          mkdir -p .goodprice-cache && cp data/goodprice.json .goodprice-cache/goodprice.json
+
+      - name: 착한가격업소 데이터 보관 (다음 배포 때 좌표 다시 쓰기)
+        if: steps.goodprice.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: .goodprice-cache
+          key: goodprice-${{ github.run_id }}
+
+      - name: 착한가격업소 데이터를 못 받았을 때
+        if: steps.goodprice.outcome == 'failure'
+        run: echo "::warning::착한가격업소 데이터를 새로 받지 못해 지난번 데이터(없으면 빈 데이터)로 배포합니다. 위 단계 기록을 확인해 주세요."
+
       - name: Cloudflare Pages 프로젝트 준비 (처음 한 번 만들기)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

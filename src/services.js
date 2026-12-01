@@ -21,12 +21,13 @@ export function createSharedCaches(config) {
  * @param {Function} [deps.fetchImpl]
  * @param {object} [deps.estimates]  data/price-estimates.json 내용
  * @param {Array}  [deps.goodpriceEntries]  data/goodprice.json 내용
+ * @param {object} [deps.goodpriceIndex]  미리 만든 착한가격업소 색인 (Cloudflare 에서 요청마다 다시 만들지 않게)
  * @param {object} [deps.detailCachePersist]  메뉴 캐시를 디스크에도 저장할 때
  * @param {object} [deps.caches]  요청 사이에 같이 쓸 캐시 { detail, places } (Cloudflare 용)
  */
 export function createServices(
   config,
-  { fetchImpl = fetch, estimates = {}, goodpriceEntries = [], detailCachePersist = null, caches = null } = {},
+  { fetchImpl = fetch, estimates = {}, goodpriceEntries = [], goodpriceIndex = null, detailCachePersist = null, caches = null } = {},
 ) {
   const kakao = config.kakaoRestKey
     ? createKakaoLocal({
@@ -49,7 +50,7 @@ export function createServices(
     enabled: config.enableMenuFetch,
     cache: caches?.detail || createCache({ ttlMs: config.detailCacheHours * 60 * 60 * 1000, persist: detailCachePersist }),
   });
-  const goodprice = createGoodPriceIndex(Array.isArray(goodpriceEntries) ? goodpriceEntries : []);
+  const goodprice = goodpriceIndex || createGoodPriceIndex(Array.isArray(goodpriceEntries) ? goodpriceEntries : []);
   const service = createSearchService({
     primary: kakao || osm,
     fallback: kakao ? osm : null,

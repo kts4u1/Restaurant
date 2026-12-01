@@ -115,24 +115,28 @@
 
 ---
 
-## 착한가격업소 데이터 넣기 (선택)
+## 착한가격업소 데이터
 
 착한가격업소는 정부·지자체가 "가격이 착한 가게"로 지정한 곳이라 이 앱과 잘 맞습니다.
 
-1. [공공데이터포털](https://www.data.go.kr)에서 **착한가격업소**로 검색 → 원하는 지역 CSV 파일 다운로드
-2. 가져오기:
+**휴대폰 앱(hankki.pages.dev)은 자동으로 들어갑니다.** 앱을 배포할 때마다(이 브랜치에 올리거나 **Actions → 앱 배포 → Run workflow**)
+GitHub Actions가 공공데이터포털의 [행정안전부_착한가격업소 현황](https://www.data.go.kr/data/3045247/fileData.do)(전국, 분기마다 갱신)을 받아,
+GitHub 시크릿의 카카오 키로 주소를 좌표로 바꾼 뒤 앱에 함께 넣습니다.
+
+- 지도 검색 결과와 같은 가게는 **착한가격업소** 표시와 착한가격 메뉴 가격이 붙고, 지도 데이터에 없는 업소는 결과에 따로 추가됩니다.
+- 미용·세탁·숙박 같은 음식점이 아닌 업종은 빠집니다.
+- 저장소에는 쓰지 않습니다. 지난번 결과는 Actions 캐시에 두어 다음 배포 때 이미 찾은 좌표를 다시 씁니다.
+- 파일을 받지 못하면 지난번 데이터(없으면 빈 데이터)로 그대로 배포하고, Actions 화면에 경고를 남깁니다.
+- 원본이 분기마다 바뀌므로, 분기에 한 번쯤 **Run workflow** 를 누르면 최신 자료가 들어갑니다.
+
+**PC 에서 켜서 쓸 때** (직접 넣기):
 
 ```bash
-npm run import:goodprice -- 받은파일1.csv 받은파일2.csv
-# 위도·경도가 없는 파일은 주소로 좌표를 찾아 넣기
+node scripts/fetch-goodprice.js           # 전국 파일 받기 → .goodprice-raw/goodprice.csv
+npm run import:goodprice -- --reset --geocode .goodprice-raw/goodprice.csv
+# 지자체에서 받은 CSV 를 넣을 수도 있습니다 (컬럼 이름이 달라도 자동 인식, EUC-KR 도 됨)
 npm run import:goodprice -- --geocode 받은파일.csv
 ```
-
-- 지자체마다 컬럼이 달라도(`업소명/상호`, `도로명주소/주소/소재지`, `메뉴1·가격1…`, `위도·경도` 등) 자동으로 인식합니다. EUC-KR 파일도 됩니다.
-- 미용·세탁·숙박 같은 음식점이 아닌 업종은 빠집니다.
-- 지도 검색 결과와 같은 가게는 **착한가격업소** 배지가 붙고, 지도 데이터에 없는 업소는 결과에 따로 추가됩니다.
-
----
 
 ## 설정 (.env)
 
@@ -186,7 +190,8 @@ wrangler.toml             Cloudflare Pages 설정
 start-windows.bat, start-mac.command   더블클릭 실행 파일
 public/                   화면 (HTML/CSS/JS, PWA)
 data/price-estimates.json 업종별 추정 가격
-scripts/import-goodprice.js   착한가격업소 가져오기
+scripts/fetch-goodprice.js    착한가격업소 전국 파일 받기 (공공데이터포털)
+scripts/import-goodprice.js   착한가격업소 가져오기 (주소 → 좌표)
 ```
 
 ### API
