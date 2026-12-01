@@ -93,11 +93,13 @@ test('행정안전부 전국 파일 형식 (시도·시군·업종·업소명·�
     '서울특별시,중구,이미용업,명동미용실,서울특별시 중구 명동길 1,커트,10000,,,,,,',
     '경기도,수원시,기타외식업,착한분식,팔달구 행궁로 5,떡볶이,4000,김밥,3000,라면,3500,순대,4000',
     '부산광역시,서구,세탁업,깨끗세탁,부산광역시 서구 구덕로 1,와이셔츠,2000,,,,,,',
+    '서울특별시,중구,기타비요식업,재희플라워,서울특별시 중구 을지로 1,장미꽃(한송이),5000,,,,,,',
+    '서울특별시,중구,기타요식업,착한도시락,서울특별시 중구 을지로 2,도시락,5000,,,,,,',
   ].join('\r\n');
   // 공공데이터 CSV 는 흔히 EUC-KR 이다
   const euckr = new TextEncoder().encode(csv); // UTF-8 로도 읽히는지
   const entries = rowsToEntries(parseCsv(decodeCsv(Buffer.from(euckr))));
-  assert.deepEqual(entries.map((e) => e.name), ['할매국수', '착한분식'], '미용·세탁업은 뺀다');
+  assert.deepEqual(entries.map((e) => e.name), ['할매국수', '착한분식', '착한도시락'], '미용·세탁·기타비요식업(꽃집 등)은 빼고 기타요식업은 넣는다');
   assert.equal(entries[0].address, '서울특별시 중구 퇴계로 10');
   assert.equal(entries[1].address, '경기도 수원시 팔달구 행궁로 5', '주소에 시도·시군이 없으면 붙인다');
   assert.deepEqual(entries[0].menus, [{ name: '잔치국수', price: 5000 }, { name: '비빔국수', price: 6000 }]);

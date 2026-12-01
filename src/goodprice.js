@@ -44,7 +44,7 @@ export function parseCsv(text) {
   return rows;
 }
 
-const NON_FOOD = /미용|이용|이발|세탁|목욕|사우나|숙박|모텔|여관|노래|PC|피씨|헬스|네일|사진|수선|기타서비스|서비스업/i;
+const NON_FOOD = /비요식|미용|이용|이발|세탁|목욕|사우나|숙박|모텔|여관|노래|PC|피씨|헬스|네일|사진|수선|기타서비스|서비스업/i;
 
 function findCol(header, re) {
   return header.findIndex((h) => re.test(h));
