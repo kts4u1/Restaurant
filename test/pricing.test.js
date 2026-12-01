@@ -139,11 +139,11 @@ test('실제 카카오맵 메뉴(명동칼국수남문교자)에서 최저가', 
 test('업종별 추정 가격', () => {
   const estimates = JSON.parse(fs.readFileSync(new URL('../data/price-estimates.json', import.meta.url)));
   const estimate = createEstimator(estimates);
-  assert.equal(estimate('음식점 > 분식 > 김밥', '김밥천국').price, 3800);
+  assert.equal(estimate('음식점 > 분식 > 김밥', '김밥천국').price, 3900);
   assert.equal(estimate('음식점 > 한식', 'OO기사식당').price, 9500);
   assert.equal(estimate('음식점 > 뷔페 > 한식뷔페', '오늘뷔페').price, 9000);
   assert.equal(estimate('음식점 > 뷔페 > 해산물뷔페', '바다뷔페').price, 30000);
-  assert.equal(estimate('음식점 > 중식 > 중국요리', '홍콩반점').price, 7700);
+  assert.equal(estimate('음식점 > 중식 > 중국요리', '홍콩반점').price, 7800);
   assert.equal(estimate('음식점 > 한식 > 해물,생선 > 회', '바다횟집').price, 25000);
   assert.equal(estimate('음식점 > 한식', '평양면옥 회관').price, 10000);
   assert.equal(estimate('', '').price, 11000);
