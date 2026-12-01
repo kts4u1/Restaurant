@@ -30,11 +30,12 @@ async function get(url, options = {}) {
   }
 }
 
-/** 받은 파일이 착한가격업소 CSV 인지 확인 (첫 줄에 업소명 컬럼) */
-function looksLikeCsv(buffer) {
-  if (!buffer || buffer.length < 200) return false;
-  const head = decodeCsv(buffer.subarray(0, 4000)).split(/\r?\n/)[0] || '';
-  return head.includes('업소명');
+/** 받은 파일이 착한가격업소 CSV 인지 확인 (첫 줄에 업소명 컬럼).
+ *  파일 전체로 글자 인코딩을 판단한다 (앞부분만 자르면 한글이 중간에 잘려 인코딩을 잘못 짐작한다) */
+function csvHeader(buffer) {
+  if (!buffer || buffer.length < 200) return '';
+  if (buffer[0] === 0x50 && buffer[1] === 0x4b) return '(ZIP/엑셀 파일)';
+  return decodeCsv(buffer).split(/\r?\n/)[0] || '';
 }
 
 const uniq = (list) => [...new Set(list)];
@@ -84,7 +85,9 @@ async function main() {
       const res = await get(url);
       const buffer = Buffer.from(await res.arrayBuffer());
       console.log(`    HTTP ${res.status}, ${buffer.length.toLocaleString()} bytes, ${res.headers.get('content-type')}`);
-      if (res.ok && looksLikeCsv(buffer)) {
+      const header = csvHeader(buffer);
+      console.log(`    첫 줄: ${header.slice(0, 120)}`);
+      if (res.ok && header.includes('업소명')) {
         fs.mkdirSync(outDir, { recursive: true });
         fs.writeFileSync(path.join(outDir, 'goodprice.csv'), buffer);
         fs.writeFileSync(path.join(outDir, 'meta.json'), JSON.stringify({ date, title, url, fetchedAt: new Date().toISOString() }, null, 1));
