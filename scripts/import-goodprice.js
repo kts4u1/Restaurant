@@ -45,7 +45,8 @@ const byId = new Map((reset ? [] : previous).map((e) => [e.id, e]));
 let added = 0;
 for (const file of files) {
   const text = decodeCsv(fs.readFileSync(file));
-  const entries = rowsToEntries(parseCsv(text), { sourceName: path.basename(file) });
+  const stats = {};
+  const entries = rowsToEntries(parseCsv(text), { sourceName: path.basename(file), stats });
   for (const e of entries) {
     if (!byId.has(e.id)) added++;
     const old = byId.get(e.id);
@@ -53,6 +54,7 @@ for (const file of files) {
     byId.set(e.id, { ...old, ...e, lat, lng, date: e.date || dateArg || old?.date || null });
   }
   console.log(`✔ ${path.basename(file)}: 음식점 ${entries.length}곳 읽음`);
+  console.log('  업종별: ' + Object.entries(stats).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(' | '));
 }
 
 if (geocode) {

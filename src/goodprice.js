@@ -75,7 +75,7 @@ function hashText(text) {
 }
 
 /** CSV 행들 → 착한가격업소 목록 */
-export function rowsToEntries(rows, { sourceName = '' } = {}) {
+export function rowsToEntries(rows, { sourceName = '', stats = null } = {}) {
   if (!rows.length) return [];
   const header = rows[0].map((h) => h.replace(/\s/g, '').trim());
   const col = {
@@ -109,7 +109,12 @@ export function rowsToEntries(rows, { sourceName = '' } = {}) {
     const name = get(col.name);
     if (!name) continue;
     const industry = get(col.industry);
-    if (industry && NON_FOOD.test(industry)) continue;
+    const skip = industry && NON_FOOD.test(industry);
+    if (stats) {
+      const key = `${skip ? '제외' : '포함'}: ${industry || '(업종 없음)'}`;
+      stats[key] = (stats[key] || 0) + 1;
+    }
+    if (skip) continue;
 
     const menus = [];
     for (const p of pairs) {
