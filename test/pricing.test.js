@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parsePrice, servingsFromName, isMealItem, cheapestMeal, analyzeMenu, createEstimator, resolvePrice } from '../src/pricing.js';
+import { parsePrice, servingsFromName, isMealItem, cheapestMeal, analyzeMenu, nonMealReason, createEstimator, resolvePrice } from '../src/pricing.js';
 import { classify } from '../src/categories.js';
 
 test('가격 문자열 읽기', () => {
@@ -187,4 +187,31 @@ test('식당 분류: 카페, 샐러드, 구체적인 카테고리 우선', () =>
   assert.equal(classify('음식점 > 한식 > 국수 > 칼국수', '명동우동칼국수').key, 'korean');
   assert.equal(classify('음식점 > 한식', '본도시락 명동점').key, 'lunchbox');
   assert.equal(classify('음식점 > 양식 > 햄버거', '프랭크버거').key, 'fastfood');
+});
+
+test('업종 평균보다 지나치게 싼, 식사인지 알 수 없는 메뉴는 한 끼로 보지 않는다', () => {
+  const pick = (context, typicalPrice, ...items) =>
+    cheapestMeal(items.map(([name, price]) => ({ name, price })), { context, typicalPrice })?.name;
+  assert.equal(pick('음식점 > 일식 > 초밥,롤 스시선수', 15000, ['와다', 3000], ['우동 반그릇', 4000], ['모듬초밥', 15000]), '모듬초밥');
+  assert.equal(pick('음식점 > 한식 > 육류,고기 LA갈비', 18200, ['해물된장', 4000], ['생LA갈비', 16000]), '생LA갈비');
+  // 이름으로 식사인 걸 알 수 있거나 원래 싼 가게면 그대로 둔다
+  assert.equal(pick('음식점 > 한식 > 국수 촌국수', 9000, ['물국수', 3000], ['비빔국수', 4000]), '물국수');
+  assert.equal(pick('음식점 > 패스트푸드 노브랜드버거', 6500, ['NBB어메이징 불고기', 2500], ['더블', 4500]), 'NBB어메이징 불고기');
+  assert.equal(pick('음식점 > 한식 오맛난집', 10000, ['떡볶이(1인분)', 4000], ['찜닭', 30000]), '떡볶이(1인분)');
+});
+
+test('차·간식·포장 상품은 한 끼가 아니다', () => {
+  for (const name of ['페퍼민트티', '피치우롱티', '메론소다', '곁들임 카레', '왕찹쌀도너츠', '천오란다', '개성주악', '홍단(진공)', '어묵 선물세트', '스팸 무스비']) {
+    assert.ok(nonMealReason(name, 3500, '음식점 > 한식'), name);
+  }
+  assert.ok(nonMealReason('한솥닭강정(소)', 3500, '음식점 > 도시락 한솥도시락'));
+  for (const name of ['토마토 스파게티', '치킨 로티', '국시']) assert.equal(nonMealReason(name, 6000, '음식점'), null, name);
+  assert.equal(nonMealReason('참치마요 오니기리', 4500, '음식점 > 일식 오니기리 고리짱'), null);
+});
+
+test('중국집 짜장면·국수는 2,500원이어도 한 끼로 본다', () => {
+  const pick = (context, ...items) => cheapestMeal(items.map(([name, price]) => ({ name, price })), { context, typicalPrice: 8000 })?.name;
+  assert.equal(pick('음식점 > 중식 > 중화요리 대명반점', ['짜장면', 2500], ['우동', 3000], ['짬뽕', 4000]), '짜장면');
+  assert.equal(pick('음식점 > 한식 > 국수 촌국수', ['잔치국수(보통)', 2500], ['비빔국수', 4000]), '잔치국수(보통)');
+  assert.equal(pick('음식점 > 일식 규카츠정', ['일본 카레', 2500], ['규카츠 정식', 17000]), '규카츠 정식');
 });

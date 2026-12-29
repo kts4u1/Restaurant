@@ -92,6 +92,11 @@
         </div>
 
         <div class="field">
+          <label for="menu-query">먹고 싶은 메뉴가 있나요? <span class="optional">(선택)</span></label>
+          <input id="menu-query" class="menu-query" type="search" enterkeyhint="search" autocomplete="off" maxlength="20" placeholder="예: 돈까스, 김치찌개, 칼국수" />
+        </div>
+
+        <div class="field">
           <label>무엇을 먼저 볼까요?</label>
           <div class="segmented sort-choice" role="radiogroup" aria-label="정렬">
             <label><input type="radio" name="sort-form" value="price" checked /> 💰 싼 곳 먼저</label>
@@ -129,7 +134,7 @@
           </div>
         </div>
         <button type="submit" class="btn secondary" id="place-btn">🔎 이 위치 주변 검색</button>
-        <p class="hint">인원과 금액은 위에 입력한 값을 같이 씁니다.</p>
+        <p class="hint">인원·금액·메뉴는 위에 입력한 값을 같이 씁니다.</p>
       </form>
       <div id="candidates" class="candidates" hidden></div>
     </section>
@@ -151,6 +156,9 @@
           <label><input type="radio" name="sort-results" value="tasty" /> 😋 맛집 먼저</label>
           <label><input type="radio" name="sort-results" value="value" /> 👍 가성비 먼저</label>
         </div>
+        <form id="menu-filter" class="menu-filter" role="search" novalidate>
+          <input class="menu-query" type="search" enterkeyhint="search" autocomplete="off" maxlength="20" placeholder="🔎 메뉴로 찾기 (예: 돈까스)" aria-label="메뉴로 찾기" />
+        </form>
         <div id="group-chips" class="chips" role="group" aria-label="종류"></div>
         <div class="toggles">
           <label class="toggle"><input type="checkbox" id="only-real" /> 확인된 가격만</label>
@@ -161,6 +169,7 @@
       </div>
 
       <div id="map" class="map" hidden></div>
+      <p id="open-tip" class="open-tip" hidden><span></span> <button type="button" class="btn small">영업 중만 보기</button></p>
       <ol id="results" class="results"></ol>
       <p id="empty" class="empty" hidden></p>
       <button type="button" id="more" class="btn ghost" hidden>더 보기</button>

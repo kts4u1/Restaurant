@@ -9,7 +9,8 @@ const MAX_PAGEABLE = 45;
 const EXTRA_KEYWORDS = ['기사식당', '한식뷔페', '구내식당', '백반'];
 // 반경 안 식당이 너무 많으면(넓은 반경) 전부 대신 싼 한 끼 종류를 반경 전체에서 찾는다
 export const WIDE_KEYWORDS = ['김밥', '분식', '떡볶이', '기사식당', '한식뷔페', '구내식당', '백반', '국밥', '해장국', '칼국수', '국수', '중국집', '라면', '도시락', '착한가격업소', '함바'];
-export const FULL_SCAN_LIMIT = 1000;
+/** 반경 안 식당이 이 수를 넘으면 전부 모으지 않는다. 걸어갈 만한 거리(500m)는 아무리 많아도 전부 모은다 */
+export const fullScanLimit = (radius) => (radius <= 500 ? Infinity : radius <= 1000 ? 2000 : 1000);
 
 /** 남은 일 ↔ 짧은 문자열 목록 ("r:2", "c:013:1", "k:기사식당:1") */
 export function encodeTasks(tasks) {
@@ -106,7 +107,7 @@ export function createKakaoLocal({
    * 요청 수 상한(maxRequests)에 걸리면 남은 일을 continuation 으로 돌려준다.
    * 같은 위치·반경으로 continuation 을 넘겨 다시 부르면 이어서 모은다.
    */
-  async function searchFoodPlaces({ lat, lng, radius, continuation = null }) {
+  async function searchFoodPlaces({ lat, lng, radius, menu = '', continuation = null }) {
     const found = new Map();
     let requests = 0;
     let truncated = false;
@@ -134,11 +135,12 @@ export function createKakaoLocal({
       if (task.t === 'r') {
         const body = await call(CATEGORY, { ...base, radius: r, page: task.pg, size: PAGE_SIZE });
         const total = body.meta?.total_count ?? 0;
-        if (task.pg === 1 && total > FULL_SCAN_LIMIT) {
+        if (task.pg === 1 && total > fullScanLimit(radius)) {
           // 넓은 반경: 가까운 식당 + 싼 한 끼 종류를 반경 전체에서 (정확도순이라 멀리 있는 곳도 나온다)
           wide = true;
           add(body.documents);
-          queue.splice(0, queue.length, ...WIDE_KEYWORDS.map((q) => ({ t: 'w', q, pg: 1 })));
+          const keywords = [...new Set([menu, ...WIDE_KEYWORDS].filter(Boolean))];
+          queue.splice(0, queue.length, ...keywords.map((q) => ({ t: 'w', q, pg: 1 })));
           return;
         }
         if (task.pg === 1 && total > MAX_PAGEABLE) {

@@ -8,9 +8,14 @@ const OPEN_FRESH_MS = 60 * 60 * 1000;
 const seoulDate = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
 
 /** 메뉴판에 '한 끼 아님' 이유를 붙인다 (메뉴 보기 화면용) */
-function menuWithFlags(menu, context) {
-  const { rows } = analyzeMenu(menu, { context });
-  return menu.map((m, i) => ({ ...m, meal: !rows[i].reason, note: rows[i].reason || null }));
+function menuWithFlags(menu, context, typicalPrice) {
+  const { rows } = analyzeMenu(menu, { context, typicalPrice });
+  return menu.map((m, i) => ({
+    ...m,
+    meal: !rows[i].reason,
+    note: rows[i].reason || null,
+    ...(rows[i].servings > 1 ? { servings: rows[i].servings, perPerson: rows[i].perPerson } : {}),
+  }));
 }
 
 export function createSearchService({
@@ -41,12 +46,13 @@ export function createSearchService({
     const det = detail !== undefined ? detail : place.kakaoId ? placeDetail?.getCached(place.kakaoId) : undefined;
     const gp = place.goodprice !== undefined ? place.goodprice : goodprice.match(place);
     const context = `${place.category || ''} ${place.name || ''}`;
+    const typical = estimate(place.category, place.name);
     const price = resolvePrice({
       userPrice: userPrices?.get(place.id) || null,
       menuItems: det?.menu,
       menuUpdatedAt: det?.menuUpdatedAt,
       goodprice: gp,
-      estimate: estimate(place.category, place.name),
+      estimate: typical,
       context,
     });
     let detailStatus = 'none';
@@ -61,7 +67,8 @@ export function createSearchService({
       groupLabel: label,
       goodprice: gp ? { id: gp.id, name: gp.name, date: gp.date, menus: gp.menus } : null,
       price,
-      menu: menuWithFlags(det?.menu?.length ? det.menu : gp?.menus || [], context),
+      menu: det?.menu?.length ? menuWithFlags(det.menu, context, typical.price) : menuWithFlags(gp?.menus || [], context),
+      menuSource: det?.menu?.length ? 'menu' : gp?.menus?.length ? 'goodprice' : null,
       menuUpdatedAt: det?.menuUpdatedAt || null,
       rating: det?.rating || null,
       open: openInfo(det),
@@ -69,9 +76,9 @@ export function createSearchService({
     };
   }
 
-  async function collect({ lat, lng, radius, continuation = null }) {
+  async function collect({ lat, lng, radius, menu, continuation = null }) {
     // 끝까지 다 모은 결과만 저장해 둔다
-    const key = `${lat.toFixed(4)},${lng.toFixed(4)},${radius}`;
+    const key = `${lat.toFixed(4)},${lng.toFixed(4)},${radius},${menu || ''}`;
     const cached = continuation ? null : placesCache.get(key);
     if (cached) return cached;
 
@@ -80,7 +87,7 @@ export function createSearchService({
     let provider = null;
     for (const p of [primary, fallback].filter(Boolean)) {
       try {
-        result = await p.searchFoodPlaces({ lat, lng, radius, continuation });
+        result = await p.searchFoodPlaces({ lat, lng, radius, menu, continuation });
         provider = p.name;
         break;
       } catch (err) {
@@ -94,10 +101,10 @@ export function createSearchService({
       throw err;
     }
     if (result.wide) {
-      warnings.push('반경 안 식당이 아주 많아서 가까운 곳과 싼 한 끼 종류(김밥·분식·기사식당·한식뷔페·구내식당·백반·국밥·칼국수·중국집·도시락·착한가격업소 등) 위주로 찾았습니다. 모든 식당을 보려면 반경을 1km 이하로 줄여 주세요.');
+      warnings.push('반경 안 식당이 아주 많아서 가까운 곳과 싼 한 끼 종류(김밥·분식·기사식당·한식뷔페·구내식당·백반·국밥·칼국수·중국집·도시락·착한가격업소 등) 위주로 찾았습니다. 모든 식당을 보려면 반경을 500m 이하로 줄여 주세요.');
     }
     if (result.truncated) warnings.push('식당이 아주 많아 일부 구역은 다 못 가져왔을 수 있습니다. 반경을 줄이면 더 정확합니다.');
-    const value = { provider, places: result.places, warnings, continuation: result.continuation || null };
+    const value = { provider, places: result.places, warnings, wide: Boolean(result.wide), continuation: result.continuation || null };
     if (!continuation && !value.continuation) placesCache.set(key, value);
     return value;
   }
@@ -105,8 +112,9 @@ export function createSearchService({
   /**
    * continuation 이 돌아오면 아직 덜 모은 것 → 같은 위치·반경으로 continuation 을 넘겨 다시 부르면 이어서 모은다.
    */
-  async function findPlaces({ lat, lng, radius, continuation = null }) {
-    const { provider, places: found, warnings, continuation: next } = await collect({ lat, lng, radius, continuation });
+  async function findPlaces({ lat, lng, radius, menu = '', continuation = null }) {
+    const { provider, places: found, warnings: base, wide, continuation: next } = await collect({ lat, lng, radius, menu, continuation });
+    const warnings = [...base];
     const places = [...found];
 
     // 착한가격업소: 검색된 식당과 연결하고, 지도 데이터에 없는 업소는 따로 추가
@@ -143,6 +151,7 @@ export function createSearchService({
       center: { lat, lng },
       radius,
       warnings,
+      wide,
       continuation: next,
       places: places.map((p) => enrich(p)),
     };

@@ -245,3 +245,20 @@ test('카카오: 넓은 반경(식당 1,000곳 초과)이면 싼 한 끼 종류�
   assert.ok(calls.some((u) => u.pathname.endsWith('/keyword.json') && u.searchParams.get('sort') === 'accuracy'));
   assert.ok(calls.length < 60, String(calls.length));
 });
+
+test('카카오: 걸어갈 거리(500m)는 식당이 1,000곳을 넘어도 전부 모은다', async () => {
+  const { fetchImpl } = fakeKakao(makePlaces(1500));
+  const kakao = createKakaoLocal({ apiKey: 'test-key', baseUrl: 'http://kakao.test', fetchImpl, maxRequests: 2000 });
+  const r = await kakao.searchFoodPlaces({ ...CENTER, radius: 500 });
+  assert.equal(r.wide, false);
+  assert.ok(r.places.length > 1000, String(r.places.length));
+});
+
+test('카카오: 넓은 반경에서는 먹고 싶은 메뉴 이름으로도 찾는다', async () => {
+  const many = makePlaces(1200).map((d) => ({ ...d, x: CENTER.lng + (d.x - CENTER.lng) * 15, y: CENTER.lat + (d.y - CENTER.lat) * 15 }));
+  const far = { id: 'far2', place_name: '멀리돈까스', category_name: '음식점 > 일식 > 돈까스,우동', category_group_code: 'FD6', x: CENTER.lng + 0.03, y: CENTER.lat };
+  const { fetchImpl } = fakeKakao(many, { extra: { 돈까스: [far] } });
+  const kakao = createKakaoLocal({ apiKey: 'test-key', baseUrl: 'http://kakao.test', fetchImpl });
+  const r = await kakao.searchFoodPlaces({ ...CENTER, radius: 5000, menu: '돈까스' });
+  assert.ok(r.places.some((p) => p.name === '멀리돈까스'));
+});

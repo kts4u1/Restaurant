@@ -75,7 +75,9 @@ export function createApi({ config, getServices, setKey = null, keySource = 'loc
           throw httpError(400, '잘못된 이어받기 정보입니다.');
         }
       }
-      return service.findPlaces({ lat, lng, radius, continuation });
+      // 먹고 싶은 메뉴: 넓은 반경에서는 이 이름으로도 식당을 찾는다
+      const menu = (q.get('menu') || '').replace(/\s/g, '');
+      return service.findPlaces({ lat, lng, radius, menu: /^[가-힣]{1,10}$/.test(menu) ? menu : '', continuation });
     }
 
     if (route === 'POST /api/details') {

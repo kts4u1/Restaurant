@@ -1,5 +1,6 @@
 // 한끼 최저가 - 화면 동작
 import { comparator, isTasty, SORTS } from './ranking.js';
+import { withMenu, nameMatches } from './menuSearch.js';
 
 const $ = (sel) => document.querySelector(sel);
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
@@ -20,6 +21,8 @@ const state = {
   warnings: [],
   places: new Map(),
   group: 'all',
+  menuQuery: '',
+  wide: false,
   shown: PAGE,
   status: null,
   map: null,
@@ -286,10 +289,11 @@ async function runSearch({ lat, lng, radius, label }) {
   section.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   // 식당이 많으면 서버가 한 번에 다 못 모아서 '이어서 모을 곳'(continuation)을 준다 → 끝날 때까지 다시 요청
-  const base = `api/places?lat=${lat}&lng=${lng}&radius=${radius}`;
+  const base = `api/places?lat=${lat}&lng=${lng}&radius=${radius}${state.menuQuery ? `&menu=${encodeURIComponent(state.menuQuery)}` : ''}`;
   let continuation = null;
   let rounds = 0;
   state.warnings = [];
+  state.wide = false;
   do {
     let data;
     try {
@@ -306,6 +310,7 @@ async function runSearch({ lat, lng, radius, label }) {
     }
     if (id !== state.searchId) return;
     state.provider = data.provider;
+    state.wide ||= Boolean(data.wide);
     for (const w of data.warnings || []) if (!state.warnings.includes(w)) state.warnings.push(w);
     for (const p of data.places) if (!state.places.has(p.id)) putPlace(p);
     dropDuplicateGoodPrice();
@@ -349,8 +354,9 @@ const minimal = (p) => ({
 async function loadDetails(id) {
   const pending = [...state.places.values()].filter((p) => p.detailStatus === 'pending');
   if (!pending.length) return;
-  // 지금 싸 보이는 곳부터 확인해서 위쪽 순위가 먼저 정확해지게
-  pending.sort((a, b) => a.price.amount - b.price.amount || a.distance - b.distance);
+  // 찾는 메뉴의 전문점, 그다음 지금 싸 보이는 곳부터 확인해서 위쪽 순위가 먼저 정확해지게
+  const q = state.menuQuery;
+  pending.sort((a, b) => Number(nameMatches(b, q)) - Number(nameMatches(a, q)) || a.price.amount - b.price.amount || a.distance - b.distance);
   const batches = [];
   const size = state.status?.detailBatch || DEFAULT_DETAIL_BATCH;
   for (let i = 0; i < pending.length; i += size) batches.push(pending.slice(i, i + size));
@@ -411,9 +417,14 @@ function filtered(conditions) {
   const onlyReal = $('#only-real').checked;
   const hideClosed = $('#hide-closed').checked;
   const includeBars = $('#include-bars').checked;
-  const stats = { overBudget: 0, nonMeal: 0, estimate: 0, closed: 0 };
+  const stats = { overBudget: 0, nonMeal: 0, estimate: 0, closed: 0, noMenu: 0 };
   const list = [];
-  for (const p of state.places.values()) {
+  for (const place of state.places.values()) {
+    const p = withMenu(place, state.menuQuery);
+    if (!p) {
+      stats.noMenu++;
+      continue;
+    }
     if (!includeBars && (p.group === 'bar' || p.group === 'dessert')) {
       stats.nonMeal++;
       continue;
@@ -432,7 +443,9 @@ function filtered(conditions) {
     }
     list.push(p);
   }
-  list.sort(comparator(state.sort));
+  // 메뉴로 찾을 때, 한 끼로 보기 어려운 것(미니 돈까스 등)은 제대로 된 한 끼 뒤에
+  const cmp = comparator(state.sort);
+  list.sort((a, b) => Number(Boolean(a.price.menuNote)) - Number(Boolean(b.price.menuNote)) || cmp(a, b));
   return { list, stats };
 }
 
@@ -451,9 +464,17 @@ function openText(p) {
   return p.open.today ? `오늘 ${esc(p.open.today)}` : '';
 }
 
+/** 메뉴판이 1년 반 넘게 안 바뀌었으면 가격이 올랐을 수 있다고 알려준다 */
+function oldPriceNote(price) {
+  if (price.isEstimate || !price.updatedAt) return '';
+  const months = (Date.now() - new Date(price.updatedAt).getTime()) / (30.44 * 24 * 60 * 60 * 1000);
+  if (!(months >= 18)) return '';
+  return ` <span class="old-price" title="메뉴판이 오래전에 올라온 것이라 가격이 올랐을 수 있습니다">⚠ ${months >= 24 ? `${Math.floor(months / 12)}년 전` : '1년 넘은'} 가격</span>`;
+}
+
 function sourceBadge(price) {
   const date = price.updatedAt ? ` · ${esc(String(price.updatedAt).slice(0, 7).replace('-', '.'))}` : '';
-  return `<span class="src src-${esc(price.source)}" title="가격 출처">${esc(price.sourceLabel)}${date}</span>`;
+  return `<span class="src src-${esc(price.source)}" title="가격 출처">${esc(price.sourceLabel)}${date}</span>${oldPriceNote(price)}`;
 }
 
 function ratingHtml(r) {
@@ -483,6 +504,14 @@ function setSort(mode) {
   }
 }
 
+/** 카카오맵 길찾기 (https://apis.map.kakao.com/web/guide/ 의 URL 바로가기). 2km 까지는 도보, 더 멀면 대중교통 */
+function directionsUrl(p) {
+  const point = (name, lat, lng) => `${encodeURIComponent(name.replace(/[,/]/g, ' '))},${lat},${lng}`;
+  const { lat, lng } = state.center;
+  const from = state.label.replace(/ \(위치 오차.*\)$/, '');
+  return `https://map.kakao.com/link/by/${p.distance <= 2000 ? 'walk' : 'traffic'}/${point(from, lat, lng)}/${point(p.name, p.lat, p.lng)}`;
+}
+
 function cardHtml(p, rank, people) {
   const price = p.price;
   const total = price.amount * people;
@@ -492,7 +521,7 @@ function cardHtml(p, rank, people) {
     ? `<span class="menu-name">${esc(price.menuName)}</span> 기준 약 ${fmt(price.amount)}원 ${sourceBadge(price)}${
         pending ? ' <span class="spin" title="메뉴판 확인 중"></span>' : ''
       }${price.note ? `<br><span class="est-note">${esc(price.note)}</span>` : ''}`
-    : `<span class="menu-name">${esc(price.menuName)}</span> ${price.servings > 1 ? `${fmt(price.rawPrice)}원(${price.servings}인) → 1인 ` : ''}<b>${fmt(price.amount)}원</b> ${sourceBadge(price)}`;
+    : `<span class="menu-name">${esc(price.menuName)}</span> ${price.menuNote ? `<small class="muted">(${esc(price.menuNote)})</small> ` : ''}${price.servings > 1 ? `${fmt(price.rawPrice)}원(${price.servings}인) → 1인 ` : ''}<b>${fmt(price.amount)}원</b> ${sourceBadge(price)}`;
   const menuCount = p.menu?.length || 0;
   const open = openText(p);
   return `<li class="result${rank <= 3 ? ' top' + rank : ''}" data-id="${esc(p.id)}">
@@ -510,6 +539,7 @@ function cardHtml(p, rank, people) {
     <div class="r-actions">
       ${menuCount ? `<button type="button" data-act="menu">메뉴 ${menuCount}개</button>` : ''}
       <a href="${esc(p.url)}" target="_blank" rel="noopener">${p.provider === 'osm' ? '지도' : '카카오맵'}</a>
+      <a href="${esc(directionsUrl(p))}" target="_blank" rel="noopener">길찾기</a>
       ${p.phone ? `<a href="tel:${esc(p.phone.replace(/[^0-9+]/g, ''))}">전화</a>` : ''}
       <button type="button" data-act="price">${price.source === 'user' ? '내 가격 수정' : '가격 입력'}</button>
     </div>
@@ -540,6 +570,7 @@ function render() {
   const real = all.filter((p) => !p.price.isEstimate).length;
   const parts = [
     `식당 ${fmt(state.places.size)}곳 중 ${fmt(all.length)}곳`,
+    ...(state.menuQuery ? [`메뉴 '${state.menuQuery}'`] : []),
     `${conditions.people}명`,
     conditions.budget
       ? `예산 ${fmt(conditions.budget)}원${conditions.mode === 'person' ? '(1인당)' : `(1인 ${fmt(conditions.perPersonBudget)}원)`}`
@@ -548,6 +579,7 @@ function render() {
     SORTS[state.sort],
   ];
   const excluded = [];
+  if (stats.noMenu) excluded.push(`'${state.menuQuery}' 없는 곳 ${stats.noMenu}곳`);
   if (stats.overBudget) excluded.push(`예산 초과 ${stats.overBudget}곳`);
   if (stats.nonMeal) excluded.push(`술집·카페 ${stats.nonMeal}곳`);
   if (stats.estimate) excluded.push(`가격 미확인 ${stats.estimate}곳`);
@@ -561,11 +593,32 @@ function render() {
   if (!list.length) {
     empty.hidden = false;
     empty.innerHTML = state.places.size
-      ? '조건에 맞는 식당이 없습니다. 예산을 늘리거나 반경을 넓혀 보세요.'
+      ? state.menuQuery && state.progress.done < state.progress.total
+        ? `'${esc(state.menuQuery)}' 파는 곳을 메뉴판에서 찾는 중입니다…`
+        : state.menuQuery && !stats.overBudget && !stats.closed && !stats.estimate
+          ? `이 근처 메뉴판에서 '${esc(state.menuQuery)}'을(를) 찾지 못했습니다. 다른 이름으로 찾거나 반경을 넓혀 보세요.`
+          : '조건에 맞는 식당이 없습니다. 예산을 늘리거나 반경을 넓혀 보세요.'
       : '이 근처에서 식당을 찾지 못했습니다. 반경을 넓혀 보세요.';
   } else empty.hidden = true;
 
+  // 가격 1위가 지금 문 닫은 곳이면, 영업 중인 곳만 보는 버튼을 바로 위에 보여준다
+  const closedTop = shown.slice(0, 3).filter(isClosedNow).length;
+  $('#open-tip').hidden = !closedTop;
+  $('#open-tip span').textContent = `위 ${Math.min(3, shown.length)}곳 중 ${closedTop}곳 영업 안 함`;
+
   if (!$('#map').hidden) updateMap(list);
+}
+
+/** 먹고 싶은 메뉴: 검색 칸과 결과 위 칸을 같이 맞추고 결과를 바로 거른다 */
+function setMenuQuery(text, from) {
+  state.menuQuery = text.trim();
+  document.querySelectorAll('.menu-query').forEach((el) => {
+    if (el !== from) el.value = text;
+  });
+  if (state.places.size) {
+    state.shown = PAGE;
+    render();
+  }
 }
 
 function readConditionsSilently() {
@@ -616,17 +669,18 @@ function updateMap(list) {
 }
 
 /* ---------- 메뉴 / 가격 입력 창 ---------- */
-function showMenu(p) {
+function showMenu(place) {
+  const p = withMenu(place, state.menuQuery) || place;
   $('#menu-title').textContent = p.name;
   const date = p.menuUpdatedAt ? ` · ${p.menuUpdatedAt} 기준` : '';
-  const from = p.price.source === 'goodprice' ? '착한가격업소 데이터' : '카카오맵 메뉴판';
+  const from = p.menuSource === 'goodprice' ? '착한가격업소 데이터' : '카카오맵 메뉴판';
   $('#menu-sub').textContent = `${from}${date} · 가격 낮은 순`;
   const items = [...(p.menu || [])].sort((a, b) => (a.price || Infinity) - (b.price || Infinity));
   $('#menu-list').innerHTML = items
     .map((m) => {
       const best = !p.price.isEstimate && p.price.source !== 'user' && m.name === p.price.menuName;
       const skip = m.meal === false && m.price;
-      return `<li class="${best ? 'best' : skip ? 'skip' : ''}"><span>${esc(m.name)}${best ? ' ✔ 최저 한 끼' : ''}${
+      return `<li class="${best ? 'best' : skip ? 'skip' : ''}"><span>${esc(m.name)}${best ? (state.menuQuery ? ' ✔ 찾는 메뉴' : ' ✔ 최저 한 끼') : ''}${
         skip ? ` <small>(${esc(m.note || '한 끼 아님')})</small>` : ''
       }</span><span class="price">${m.price ? fmt(m.price) + '원' : '가격 없음'}</span></li>`;
     })
@@ -801,6 +855,18 @@ function init() {
 
   document.querySelectorAll('.sort-choice input').forEach((r) => r.addEventListener('change', () => setSort(r.value)));
   setSort(store.get('sort', 'price'));
+
+  document.querySelectorAll('.menu-query').forEach((el) => el.addEventListener('input', () => setMenuQuery(el.value, el)));
+  $('#menu-filter').addEventListener('submit', (e) => {
+    e.preventDefault();
+    e.target.querySelector('input').blur(); // 휴대폰 키보드 닫기
+    // 넓은 반경은 일부 종류만 모았으므로, 메뉴 이름으로 식당을 다시 찾는다
+    if (state.wide && state.menuQuery) runSearch({ ...state.center, radius: state.radius, label: state.label });
+  });
+  $('#open-tip button').addEventListener('click', () => {
+    $('#hide-closed').checked = true;
+    $('#hide-closed').dispatchEvent(new Event('change'));
+  });
 
   $('#nearby-form').addEventListener('submit', searchNearby);
   $('#place-form').addEventListener('submit', searchByPlace);

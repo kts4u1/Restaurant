@@ -183,7 +183,8 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .progress .bar span { display: block; height: 100%; width: 0; background: var(--brand); transition: width 0.3s; }
 .progress small { color: var(--muted); }
 
-.filters { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; margin-bottom: 4px; }
+/* 스크롤하면 종류·조건 줄만 위에 남는다 (정렬·메뉴 칸은 지나감) */
+.filters { position: sticky; top: -100px; z-index: 5; background: var(--bg); padding: 8px 0; margin-bottom: 4px; }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
 .chips button {
   flex: 0 0 auto;
@@ -244,17 +245,18 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .r-name { font-weight: 800; font-size: 1.02rem; color: var(--text); text-decoration: none; word-break: keep-all; overflow-wrap: anywhere; }
 .r-name:hover { text-decoration: underline; }
 .r-meta { color: var(--muted); font-size: 0.85rem; margin-top: 2px; overflow-wrap: anywhere; }
+.r-meta .open-yes, .r-meta .open-no, .r-rating .star, .r-rating .taste { white-space: nowrap; }
 .r-meta .open-yes { color: var(--ok); font-weight: 700; }
 .r-meta .open-no { color: #c92a2a; font-weight: 700; }
 .r-menu { margin-top: 6px; font-size: 0.92rem; overflow-wrap: anywhere; }
 .r-menu .menu-name { font-weight: 600; }
-.r-actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.r-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
 .r-actions a, .r-actions button {
   font-size: 0.8rem;
   border: 1px solid var(--line);
   background: var(--bg);
   border-radius: 8px;
-  padding: 4px 9px;
+  padding: 4px 7px;
   min-height: 32px;
   display: inline-flex;
   align-items: center;
@@ -337,10 +339,23 @@ body.secret-mode #key-card { display: none !important; }
 .hint.left { text-align: left; margin-top: 6px; }
 
 /* 정렬 (싼 곳 / 맛집 / 가성비) */
-.sort-choice { flex-wrap: wrap; }
+.sort-choice { display: flex; max-width: 420px; }
+.sort-choice label { flex: 1 1 auto; padding: 6px 4px; text-align: center; white-space: nowrap; font-size: clamp(0.76rem, 3.5vw, 0.88rem); }
 .filters .sort-choice { margin-bottom: 8px; }
 .r-rating { font-size: 0.84rem; margin-top: 2px; color: var(--muted); }
 .r-rating .star { color: #e8a200; font-weight: 800; }
 .r-rating .taste { color: var(--brand-strong); font-weight: 700; }
 .badge.tasty { background: #fff3bf; color: #8a5a00; }
 @media (prefers-color-scheme: dark) { .badge.tasty { background: #3a3117; color: #ffd43b; } }
+
+/* 메뉴로 찾기 */
+.optional { font-weight: 400; }
+.menu-filter { margin: 0 0 8px; }
+.menu-filter input { min-height: 40px; }
+
+/* 1위가 문 닫았을 때 안내 */
+.open-tip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin: 4px 0 10px; padding: 8px 12px; border-radius: 12px; background: var(--warn-soft); font-size: 0.88rem; }
+
+/* 조건을 고르는 동안에도 검색 버튼이 늘 화면 아래에 보이게 */
+#nearby-btn { position: sticky; bottom: 10px; z-index: 4; }
+.old-price { font-size: 0.74rem; font-weight: 700; color: var(--warn); white-space: nowrap; }
